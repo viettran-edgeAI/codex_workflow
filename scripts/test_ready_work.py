@@ -1,6 +1,7 @@
 """Tests for deterministic readiness and handoff planning."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import subprocess
@@ -179,6 +180,17 @@ class ReadyWorkTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(json.loads(result.stdout)["count"], 0)
             self.assertFalse(state.exists())
+
+    def test_concurrent_tracked_proposals_share_run_ids(self):
+        plan = self.tracked_plan()
+        start = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            with ThreadPoolExecutor(max_workers=4) as workers:
+                results = list(workers.map(lambda _: track_ready(plan, state, now=start), range(8)))
+            run_ids = {result["ready"][0]["run_id"] for result in results}
+            self.assertEqual(len(run_ids), 1)
+            self.assertEqual(handoff_stats(state)["count"], 0)
 
 
 if __name__ == "__main__":
