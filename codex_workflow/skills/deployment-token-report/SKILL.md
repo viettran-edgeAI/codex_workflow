@@ -43,6 +43,15 @@ Keep the columns exactly as shown and preserve every data row emitted by the
 script, including its final `main agent` row.
 
 Interpret `Input` as total input tokens, including the cached-input subset, and
-`Rollouts` as model generations with a `last_token_usage` record. Stop totals
-when the script starts, excluding Archivist's post-tool final response
-and the main agent's later final response.
+`Rollouts` as attributed `last_token_usage` records after confirmed replays are
+removed. Stop totals when the script starts, excluding Archivist's post-tool
+final response and the main agent's later final response.
+
+For optional local diagnostics, add `--profile --format json` to the same
+command. To keep the standard table while saving an aggregate profile, use
+`--profile-output` with a new absolute file path outside Git repositories.
+The profile separates raw, own and inherited usage and reports observed tool,
+wait and compaction metadata. Ambiguous matches remain in own totals with a
+warning. These local journal totals do not represent billing or quota usage.
+The window begins at the exact assistant marker. Split journals are joined only
+when their identity and abort/resume sequence agree.
