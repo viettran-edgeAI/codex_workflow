@@ -70,6 +70,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
+    task_status.register_parser(commands)
+
     install = commands.add_parser("install")
     _add_common(install)
     _add_local_review_option(install)
@@ -104,8 +106,6 @@ def parse_args() -> argparse.Namespace:
     validate = commands.add_parser("validate")
     _add_common(validate, project=False)
     validate.add_argument("--package-root", type=Path, default=PACKAGE_ROOT)
-
-    task_status.register_parser(commands)
 
     return parser.parse_args()
 
