@@ -34,6 +34,76 @@ agents including the main (2026-10-21), leaving at most three worker turns.
   If required roles cannot fit and slots cannot be released, report that
   capability blocker before starting work that depends on them.
 
+## Readiness planning
+
+For queues with changing dependencies or capacity, the read-only
+`ready-work --plan PATH --json` command evaluates a UTF-8 JSON plan. Use
+`--plan -` to read standard input. It never dispatches workers or reserves
+ownership. A coordinator must reserve each selected claim before dispatch.
+The plan contains `milestones` (id, producer, version), `signals` (id,
+producer, version, state, and evidence for ready signals), `tasks` (id,
+requires, eligible, resources), `capacity` (budget, charged, occupied), and
+`claims` (task, inputs, state). Identifiers and versions are nonempty strings.
+
+Signals must match the planned producer and version. A blocked or withdrawn
+signal takes precedence over ready; progress is informational. All required
+milestones must be ready. Claimed and uncertain tasks retain their resources
+and consume capacity until reconciled. A completed claim suppresses replay
+for the same input versions. Selection follows task order and reserves resources
+within the proposal. Review deferred reasons and re-evaluate after a relevant
+event or capacity change. Keep the existing approval and independent acceptance
+gates.
+
+Preplan an early handoff with its milestone ID, producer, version, evidence
+location, release condition, named consumers, and the work forbidden before
+release. Require the producer to report ready, blocked, or withdrawn with that
+identity and evidence. Use an existing supported delivery channel. If early
+delivery is unavailable, split the critical work at a terminal handoff.
+Independent acceptance remains a separate gate.
+
+In the plan, signal states are `ready`, `blocked`, `withdrawn`, and
+`progress`. Ready signals require evidence. Claims use `claimed`,
+`uncertain`, or `completed` and an input-version map such as
+`{"design":"v1"}`. Keep uncertain claims until delivery and ownership are
+reconciled. Reissue a withdrawn milestone with a new version. A late signal
+for an old version cannot release a consumer.
+
+### Optional handoff timing
+
+Use `ready-work --plan PATH --track` only when local timing is wanted.
+Without `--track` the planner does not write state. A tracked plan also
+requires a random 32-character lowercase hexadecimal `queue_scope` that
+stays with the logical queue. Do not derive it from a person, session, thread,
+or machine. Every ready signal must include a nonempty `next_tasks` list
+of tasks that require that milestone. The proposal includes an opaque
+`run_id` for each tracked task.
+
+After a real native start, record the matching claimed task and inputs in
+the plan and include a handoff event, then run the tracked command again.
+For example, the following fields supplement the complete plan.
+
+```json
+{"claims":[{"task":"T","inputs":{"design":"v1"},"state":"claimed"}],
+ "handoff_events":[{"type":"started","run_id":"<returned run_id>",
+                    "native_start":true,"at":"2027-01-01T07:00:00Z"}]}
+```
+
+The UTC timestamp is optional and defaults to the time of acknowledgement.
+A proposal or uncertain send does not count as a start. Capacity, resource,
+and ineligible waits come from the plan. To record a coordinator deferral
+of an otherwise available proposal, use a `deferred` event with its
+`run_id` and reason `approval` or `other`. A changed input or withdrawn
+milestone invalidates the pending run.
+
+`handoff-stats` reads aggregate counts and delays for acknowledged starts,
+including median, p90, maximum, and wait reasons. The default local file is
+`workflow-state/handoff-metrics.json` under the Codex home directory.
+`--state PATH` overrides it for either command. State contains digests,
+timestamps, opaque run IDs, and fixed reason codes, without raw identifiers or
+evidence. Pending records expire after 30 days and closed or invalidated
+records after 90 days on a tracked update. State size and record count are
+bounded. The coordinator still owns permissions, reservations, and dispatch.
+
 ## Dispatch and Release
 
 1. Keep a compact working queue of Task IDs, role, ownership, dependencies,

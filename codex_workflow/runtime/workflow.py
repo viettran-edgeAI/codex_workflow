@@ -104,6 +104,16 @@ def parse_args() -> argparse.Namespace:
     _add_common(validate, project=False)
     validate.add_argument("--package-root", type=Path, default=PACKAGE_ROOT)
 
+    ready = commands.add_parser("ready-work", help="advise on ready queued work without dispatching")
+    ready.add_argument("--plan", required=True, help="UTF-8 JSON plan file, or - for stdin")
+    ready.add_argument("--track", action="store_true", help="record acknowledged handoff timing locally")
+    ready.add_argument("--state", type=Path, help="override the local handoff state file")
+    ready.add_argument("--json", action="store_true", help="emit compact JSON")
+
+    stats = commands.add_parser("handoff-stats", help="show aggregate local handoff delays")
+    stats.add_argument("--state", type=Path, help="override the local handoff state file")
+    stats.add_argument("--json", action="store_true", help="emit compact JSON")
+
     return parser.parse_args()
 
 
@@ -217,6 +227,23 @@ def main() -> int:
     args = parse_args()
     temporary = None
     try:
+        if args.command == "ready-work":
+            from runtime.ready_work import read_plan, select_ready, track_ready
+
+            plan = read_plan(args.plan)
+            if args.track:
+                result = track_ready(plan, args.state)
+            else:
+                if args.state is not None:
+                    raise WorkflowError("--state requires --track")
+                result = select_ready(plan)
+            _emit(result, compact=args.json)
+            return 0
+        if args.command == "handoff-stats":
+            from runtime.ready_work import handoff_stats
+
+            _emit(handoff_stats(args.state), compact=args.json)
+            return 0
         runtime, project = _paths(args)
         if args.command == "version":
             version_path = _version_path(runtime.runtime)

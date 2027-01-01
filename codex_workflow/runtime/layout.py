@@ -134,6 +134,7 @@ class PackageLayout:
                 "runtime/platform_settings.py",
                 "runtime/plan.py",
                 "runtime/project_ops.py",
+                "runtime/ready_work.py",
                 "runtime/release.py",
                 "runtime/runtime_ops.py",
                 "runtime/transaction.py",
