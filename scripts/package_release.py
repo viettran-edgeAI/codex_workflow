@@ -307,6 +307,8 @@ def _verify_member_names(names: Iterable[str]) -> list[str]:
         f"{PACKAGE_DIR_NAME}/runtime/project_ops.py",
         f"{PACKAGE_DIR_NAME}/runtime/release.py",
         f"{PACKAGE_DIR_NAME}/runtime/runtime_ops.py",
+        f"{PACKAGE_DIR_NAME}/runtime/task_status.py",
+        f"{PACKAGE_DIR_NAME}/operate/task_status.md",
         f"{PACKAGE_DIR_NAME}/runtime/transaction.py",
     }
     required.update(

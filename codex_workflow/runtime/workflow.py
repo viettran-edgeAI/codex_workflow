@@ -23,6 +23,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
+from runtime import task_status
 from runtime.errors import WorkflowError
 from runtime.lifecycle import (
     OperationPlan,
@@ -103,6 +104,8 @@ def parse_args() -> argparse.Namespace:
     validate = commands.add_parser("validate")
     _add_common(validate, project=False)
     validate.add_argument("--package-root", type=Path, default=PACKAGE_ROOT)
+
+    task_status.register_parser(commands)
 
     return parser.parse_args()
 
@@ -215,6 +218,8 @@ def _delegate_update(incoming_root: Path, args: argparse.Namespace) -> int:
 
 def main() -> int:
     args = parse_args()
+    if args.command == "task-status":
+        return task_status.run(args)
     temporary = None
     try:
         runtime, project = _paths(args)
