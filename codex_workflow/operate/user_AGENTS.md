@@ -12,6 +12,20 @@
 - Avoid unnecessary process or safeguards; preserve unrelated user work and use
   verified facts in durable documentation.
 
+## Diagnostic Logs
+
+Before running, assessing or handing off tests, builds or checks, read **First-run
+check diagnostics** in `~/.codex/codex_workflow/operate/check_evidence.md`.
+Read only that section and keep secrets out of logs and reports. Stop the
+affected check if the required guidance is unavailable.
+
+Use the installed `runtime/check_evidence.py` for input-bound results. Reuse
+only matching, complete, stable evidence. Run mandatory fresh checks. Use
+`ensure` for repeatable checks and `retry-cleanup` after a blocked cleanup is
+resolved. Bind cleanup with `--cleanup-for TEST` and gate both IDs with
+`--require-cleanup CLEANUP=TEST`. Testers independently assess coverage and
+close material gaps.
+
 ## Route Selection
 
 Select one route: **Light** works directly with minimal context;

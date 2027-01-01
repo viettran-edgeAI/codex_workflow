@@ -34,6 +34,13 @@ invalidates a material decision, requires a contract or ownership change,
 introduces material security or migration risk, or leaves an external blocker
 you cannot resolve inside the capsule.
 
+Before running checks, read First-run check diagnostics in the installed
+`operate/check_evidence.md`. For repeatable checks use the installed
+`check_evidence.py ensure` with complete inputs and actual versions. Share the
+exact argv and check ID with the main. Bind cleanup with `--cleanup-for TEST`
+and gate both IDs with `--require-cleanup CLEANUP=TEST`. Run mandatory fresh
+checks even when earlier evidence passed.
+
 If new evidence invalidates a main-owned decision or blocks the assignment,
 stop and return that evidence to the main.
 
