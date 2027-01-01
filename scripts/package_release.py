@@ -320,6 +320,10 @@ def _verify_member_names(names: Iterable[str]) -> list[str]:
                 f"{PACKAGE_DIR_NAME}/skills/{skill}/scripts/report_tokens.py",
             }
         )
+    required.update({
+        f"{PACKAGE_DIR_NAME}/runtime/task_status.py",
+        f"{PACKAGE_DIR_NAME}/operate/task_status.md",
+    })
     missing = sorted(required.difference(normalized))
     if missing:
         raise ReleaseError("archive is missing: " + ", ".join(missing))
