@@ -691,6 +691,7 @@ class ReleaseTests(unittest.TestCase):
         cases = (
             ("operate/user_AGENTS.md", "archive is missing"),
             ("agent_lifecycle.md", "archive is missing"),
+            ("runtime/test_preflight.py", "archive is missing"),
             ("project_docs/project_diary.md", "workflow package validation failed"),
         )
         for missing, error in cases:
