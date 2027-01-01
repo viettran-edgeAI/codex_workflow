@@ -324,6 +324,159 @@ class DeploymentTokenReportTests(unittest.TestCase):
         self.assertIn("was not found", completed.stderr)
         self.assertEqual(completed.stdout, "")
 
+    def test_closure_profile_preserves_table_and_never_overwrites(self) -> None:
+        self.build_fixture()
+        output = Path(self.temporary.name) / "profile.json"
+        standard = self.run_report()
+        profiled = self.run_report("--profile-output", str(output))
+        self.assertEqual(profiled.returncode, 0, profiled.stderr)
+        self.assertEqual(profiled.stdout, standard.stdout)
+        profile = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(profile["deployment_id"], "major_task")
+        self.assertIn("wait_union_seconds", profile["totals"])
+        self.assertNotIn("deployment request", output.read_text(encoding="utf-8"))
+        original = output.read_bytes()
+        refused = self.run_report("--profile-output", str(output))
+        self.assertEqual(refused.returncode, 2)
+        self.assertEqual(output.read_bytes(), original)
+
+    def test_table_and_closure_profile_share_own_usage_not_raw_history(self) -> None:
+        parent = usage("2026-08-23T10:00:25Z", 100, 60, 20)
+        self.write_session(self.root_id, [
+            metadata(self.root_id, "2026-08-23T09:00:00Z"),
+            user_message("2026-08-23T10:00:00Z", "private-message"),
+            assistant_message("2026-08-23T10:00:20Z", "codex-workflow-deployment-start: major_task"),
+            parent,
+        ])
+        for task, own in (("first", 20), ("second", 30)):
+            self.write_session(task, [
+                metadata(task, "2026-08-23T10:01:00Z", parent=self.root_id, task=task, role="worker"),
+                parent,
+                usage("2026-08-23T10:02:00Z", own, own // 2, own // 10),
+            ])
+        self.write_session(self.closure_id, [
+            metadata(self.closure_id, "2026-08-23T10:03:00Z", parent=self.root_id, role="archivist"),
+        ])
+        output = Path(self.temporary.name) / "profile.json"
+        standard = self.run_report()
+        closure = self.run_report("--profile-output", str(output))
+        as_json = self.run_report("--format", "json")
+        diagnostic = self.run_report("--profile", "--format", "json")
+        for run in (standard, closure, as_json, diagnostic):
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertNotIn("private-message", run.stdout + run.stderr)
+        self.assertEqual(standard.stdout, closure.stdout)
+        self.assertEqual(standard.stdout.splitlines(), [
+            "| Agent | Quantity | Rollouts | Cached input | Input | Output |",
+            "| --- | ---: | ---: | ---: | ---: | ---: |",
+            "| worker | 2 | 2 | 25 | 50 | 5 |",
+            "| archivist | 1 | 0 | 0 | 0 | 0 |",
+            "| main agent | 1 | 1 | 60 | 100 | 20 |",
+        ])
+        profile = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(profile, json.loads(diagnostic.stdout))
+        self.assertIn("not billed", profile["measurement_scope"])
+        totals = profile["totals"]
+        self.assertEqual(totals["raw_input_tokens"], 350)
+        self.assertEqual(totals["inherited_input_tokens"], 200)
+        self.assertEqual(totals["own_input_tokens"], 150)
+        rows = json.loads(as_json.stdout)["rows"]
+        for column, metric in (("rollouts", "usage_records"), ("cached_input_tokens", "cached_input_tokens"),
+                               ("input_tokens", "input_tokens"), ("output_tokens", "output_tokens")):
+            self.assertEqual(sum(row[column] for row in rows), totals["own_" + metric])
+
+    def test_partial_tail_replay_is_excluded_but_idless_lookalike_is_flagged(self) -> None:
+        for identified in (True, False):
+            with self.subTest(identified=identified):
+                tail = usage("2026-08-23T10:00:30Z", 100, 55, 10)
+                if identified:
+                    tail["event_id"] = "private-event-id"
+                self.write_session(self.root_id, [
+                    metadata(self.root_id, "2026-08-23T09:00:00Z"),
+                    user_message("2026-08-23T10:00:00Z", "request"),
+                    assistant_message("2026-08-23T10:00:20Z", "codex-workflow-deployment-start: major_task"),
+                    usage("2026-08-23T10:00:25Z", 40, 20, 1),
+                    tail,
+                ])
+                self.write_session(self.closure_id, [
+                    metadata(self.closure_id, "2026-08-23T10:01:00Z", parent=self.root_id, role="archivist"),
+                    {**tail, "timestamp": "2026-08-23T10:01:10Z"},
+                    usage("2026-08-23T10:01:15Z", 20, 5, 1),
+                ])
+                output = Path(self.temporary.name) / f"profile-{identified}.json"
+                run = self.run_report("--profile-output", str(output), "--format", "json")
+                self.assertEqual(run.returncode, 0, run.stderr)
+                profile_text = output.read_text(encoding="utf-8")
+                self.assertNotIn("private-event-id", profile_text + run.stdout + run.stderr)
+                totals = json.loads(profile_text)["totals"]
+                result = json.loads(run.stdout)
+                self.assertEqual(totals["raw_input_tokens"], 260)
+                self.assertEqual(totals["own_input_tokens"], 160 if identified else 260)
+                self.assertEqual(sum(row["input_tokens"] for row in result["rows"]), totals["own_input_tokens"])
+                self.assertEqual(any("replay is ambiguous" in w for w in result["warnings"]), not identified)
+                standard = self.run_report()
+                self.assertEqual(standard.returncode, 0, standard.stderr)
+                self.assertIn("| archivist | 1 | 1 | 5 | 20 | 1 |" if identified
+                              else "| archivist | 1 | 2 | 60 | 120 | 11 |", standard.stdout)
+                self.assertEqual("replay is ambiguous" in standard.stderr, not identified)
+
+    def test_profile_requires_new_path_outside_repository(self) -> None:
+        self.build_fixture()
+        for path in (ROOT / "profile-must-not-exist.json", Path("relative.json"),
+                     Path(self.temporary.name) / "missing" / "profile.json"):
+            with self.subTest(path=path):
+                result = self.run_report("--profile-output", str(path))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(path.exists())
+        combined = self.run_report("--profile", "--profile-output", str(Path(self.temporary.name) / "combined.json"))
+        self.assertEqual(combined.returncode, 2)
+
+    def test_conflicting_ids_and_separate_calls_survive_all_table_modes(self) -> None:
+        first = {**usage("2026-08-23T10:01:00Z", 50, 20, 2), "record_id": "private-first"}
+        self.write_session(self.root_id, [
+            metadata(self.root_id, "2026-08-23T09:00:00Z"),
+            user_message("2026-08-23T10:00:00Z", "request"),
+            assistant_message("2026-08-23T10:00:20Z", "codex-workflow-deployment-start: major_task"),
+            first,
+            {**first, "record_id": "private-second"},
+            {**first, "timestamp": "2026-08-23T10:02:00Z"},
+            {**usage("2026-08-23T10:03:00Z", 51, 20, 2), "record_id": "private-first"},
+            {"timestamp": "2026-08-23T10:04:00Z", "type": "compacted", "payload": {"text": "private-summary"}},
+        ])
+        self.write_session(self.closure_id, [
+            metadata(self.closure_id, "2026-08-23T10:05:00Z", parent=self.root_id, role="archivist"),
+        ])
+        output = Path(self.temporary.name) / "profile.json"
+        plain = self.run_report("--format", "json")
+        closure = self.run_report("--format", "json", "--profile-output", str(output))
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertEqual(closure.returncode, 0, closure.stderr)
+        self.assertEqual(plain.stdout, closure.stdout)
+        contents = output.read_text(encoding="utf-8")
+        self.assertNotIn("private-", contents + plain.stdout + closure.stdout + plain.stderr + closure.stderr)
+        report = json.loads(plain.stdout)
+        self.assertEqual(report["rows"][-1]["input_tokens"], 151)
+        self.assertEqual(report["rows"][-1]["rollouts"], 3)
+        self.assertTrue(any("ambiguous repeats" in w for w in report["warnings"]))
+        self.assertFalse(any("compaction" in w for w in report["warnings"]))
+        profile = json.loads(contents)
+        self.assertEqual(profile["agents"][0]["repeated_token_deliveries"], 1)
+        self.assertTrue(any("compaction" in w for w in profile["warnings"]))
+
+    def test_malformed_timestamp_does_not_echo_journal_text(self) -> None:
+        self.build_fixture()
+        self.write_session(self.root_id, [
+            metadata(self.root_id, "2026-08-23T09:00:00Z"),
+            user_message("2026-08-23T10:00:00Z", "request"),
+            assistant_message("2026-08-23T10:00:20Z", "codex-workflow-deployment-start: major_task"),
+            usage("private-invalid-timestamp", 50, 20, 2),
+        ])
+        completed = self.run_report()
+        self.assertEqual(completed.returncode, 2)
+        self.assertEqual(completed.stdout, "")
+        self.assertIn("timestamp", completed.stderr)
+        self.assertNotIn("private-invalid-timestamp", completed.stderr)
+
     def test_invalid_deployment_id_reports_constraint(self) -> None:
         for invalid_id in (
             "<deployment_id>",

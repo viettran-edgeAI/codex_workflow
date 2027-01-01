@@ -24,3 +24,13 @@ model, provider, workflow version, completion status, time, and token usage.
 
 This broader coverage could help identify which parts of the workflow already
 work well and where future changes would have the greatest impact.
+
+## Synthetic token-report benchmark
+
+Run `python scripts/benchmark_deployment_token_report.py --runs 3` from the
+repository root. The script generates disposable journals with 100 parent input
+tokens, 30 and 20 child input tokens, and two copies of the parent event. It
+checks that the raw total is 350 and the attributed table and profile total is
+150. The reported median times include Python process startup. This fixture
+measures local report processing only and does not measure model quality,
+subscription usage, billing, or quota.
