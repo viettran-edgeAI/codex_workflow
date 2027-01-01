@@ -70,6 +70,114 @@ If repair is needed after closing the Executor, recreate the same role
 with its task capsule, current state, and failure evidence; do the same for a
 closed Tester on recheck. Worker identity retention must not block progress.
 
+## Long-running command waits
+
+Start a command once and retain the complete tool result, including its session
+ID and exit code. Prefer a supported exit notification. Otherwise wait on the
+same session using a duration allowed by the actual tool schema and bounded by
+the operation's deadline. Long waits can return early on output or exit. Avoid
+repeated short empty polls. An empty wait window does not establish failure.
+
+In Code Mode, the example below uses `exec_command` and `write_stdin` when
+those tools are available. Supply the yield bounds from their current schemas
+and an absolute deadline appropriate to the operation. If the host imposes an
+outer request timeout, allow enough time for the inner wait. Use the host's supported
+equivalent elsewhere. Keep interactive sessions available for input.
+
+```js
+async function runOnce(cmd, {interactive = false, deadlineMs, execYieldMs, waitYieldMs, minWaitMs}) {
+  if (![deadlineMs, execYieldMs, waitYieldMs, minWaitMs].every(Number.isFinite) ||
+      execYieldMs <= 0 || minWaitMs <= 0 || waitYieldMs < minWaitMs) {
+    throw new TypeError("Supply valid bounds from the current tool schemas");
+  }
+  if (deadlineMs - Date.now() < execYieldMs) return {state: "not_started"};
+  let r;
+  try {
+    r = await tools.exec_command({cmd, yield_time_ms: execYieldMs, ...(interactive ? {tty: true} : {})});
+  } catch {
+    return {state: "unknown"};
+  }
+  return await collectProcess(r, {interactive, deadlineMs, waitYieldMs, minWaitMs});
+}
+
+async function collectProcess(r, {interactive = false, deadlineMs, waitYieldMs, minWaitMs}) {
+  const output = [];
+  let lastId;
+  for (;;) {
+    if (!r || typeof r !== "object") return {state: "unknown", session_id: lastId, output};
+    if (r.output) output.push(r.output);
+    if (Number.isInteger(r.exit_code)) return {state: "finished", exit_code: r.exit_code, output};
+    const id = r.session_id;
+    if (id == null || (lastId != null && id !== lastId)) return {state: "unknown", session_id: lastId, output};
+    lastId = id;
+    const remaining = deadlineMs - Date.now();
+    if (interactive || remaining < minWaitMs) return {state: "pending", session_id: id, output};
+    try {
+      r = await tools.write_stdin({session_id: id, chars: "", yield_time_ms: Math.min(waitYieldMs, remaining)});
+    } catch {
+      return {state: "unknown", session_id: id, output};
+    }
+  }
+}
+```
+
+A finished result with exit code zero indicates success. Preserve nonzero
+codes and diagnostics. For `pending`, retain the ID and output and continue on
+that session when appropriate. For `unknown`, inspect the existing operation
+before considering a new execution. A transport error or incomplete result
+does not prove the command stopped. Never relaunch a cleanup-bearing or other
+non-idempotent command to recover its output. Only report a command timeout
+when the command itself reports one. Use the matching wait for each handle:
+`write_stdin` for a process session, `functions.wait` for a running Code Mode
+cell, and the native worker wait for a worker.
+
+## Worker readiness
+
+When a completion races with a wait or its set is uncertain, make one read-only
+observation of the relevant outstanding turns using the host's supported
+capabilities. Match the worker and turn exactly when the host exposes both.
+Collect terminal reports first, including aborted turns, and confirm native
+ownership and release separately. Reconcile missing, mismatched or uncertain
+observations through the native lifecycle before waiting. Only wait on confirmed
+active work. A turn may finish after the observation, so use the native wait
+result to confirm what happened. An empty set needs no wait.
+
+The example uses a synthetic snapshot to illustrate the decision. Its fields
+are not a platform API. Build such a snapshot only from verified observations;
+mark it incomplete when the host cannot establish the required identity or
+state.
+
+```js
+function planWait(outstanding, snapshot) {
+  if (!Array.isArray(outstanding)) return "reconcile";
+  if (outstanding.length === 0) return "no_wait";
+  if (snapshot?.complete !== true || !Array.isArray(snapshot.workers)) return "reconcile";
+  const seen = new Set();
+  let terminal = false;
+  for (const pair of outstanding) {
+    const {worker, turn} = pair ?? {};
+    if (typeof worker !== "string" || !worker || typeof turn !== "string" || !turn) return "reconcile";
+    const key = JSON.stringify([worker, turn]);
+    if (seen.has(key)) return "reconcile";
+    seen.add(key);
+    const matches = snapshot.workers.filter(w => w?.worker === worker && w?.turn === turn);
+    if (matches.length !== 1 || matches[0].certain !== true) return "reconcile";
+    const {status} = matches[0];
+    if (status === "completed" || status === "aborted") terminal = true;
+    else if (status !== "active") return "reconcile";
+  }
+  if (snapshot.workers.length !== seen.size) return "reconcile";
+  return terminal ? "collect" : "wait_active";
+}
+```
+
+Carry progress and the last reviewed checkpoint across follow-ups of the same
+Task ID and defect. Keep independent tasks separate. Assess progress against
+the remaining acceptance criteria and record distinct failed approaches before
+declaring a reasoning stall. A large task making material progress can continue.
+Response counts or elapsed time alone do not establish a stall. Reconcile an
+unresolved handoff and confirm ownership release before assigning remaining work.
+
 ## Capacity Failure and Closure
 
 On a capacity rejection, preserve successful dispatches and reports, queue the
