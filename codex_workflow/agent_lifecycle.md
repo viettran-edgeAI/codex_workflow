@@ -36,6 +36,17 @@ agents including the main (2026-10-21), leaving at most three worker turns.
 
 ## Dispatch and Release
 
+Use the host's default service tier unless the user explicitly opts in to Fast
+for Codex Workflow Luna workers. For a new worker, pass
+`service_tier="priority"` to `spawn_agent` only when the actual selected model
+is Luna, the active native OpenAI runtime's model catalog advertises the
+`priority` tier for that exact model, and the current `spawn_agent` schema
+exposes `service_tier`. Check the selected model, not just the role name.
+This applies to all Luna roles, including Archivist during installation and
+closure. If any evidence is unavailable, omit the field. Leave the director
+and non-Luna workers unchanged. Follow-ups reuse the existing worker and its
+tier.
+
 1. Keep a compact working queue of Task IDs, role, ownership, dependencies,
    worker identity, and state. Use retained context, not a new durable ledger.
 2. Dispatch ready, independent tasks together up to available capacity. Wait
