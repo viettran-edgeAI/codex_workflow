@@ -894,6 +894,20 @@ class LifecycleIntegrationTests(unittest.TestCase):
         )
         self.assertTrue((self.runtime.runtime / "runtime" / "workflow.py").is_file())
         self.assertEqual(
+            (self.runtime.runtime / "runtime" / "check_evidence.py").read_bytes(),
+            (PACKAGE / "runtime" / "check_evidence.py").read_bytes(),
+        )
+        self.assertEqual(
+            (self.runtime.runtime / "operate" / "check_evidence.md").read_bytes(),
+            (PACKAGE / "operate" / "check_evidence.md").read_bytes(),
+        )
+        self.assertIn(
+            "First-run check diagnostics",
+            (self.runtime.runtime / "operate" / "check_evidence.md").read_text(
+                encoding="utf-8"
+            ),
+        )
+        self.assertEqual(
             (self.runtime.runtime / "agent_lifecycle.md").read_bytes(),
             (PACKAGE / "agent_lifecycle.md").read_bytes(),
         )

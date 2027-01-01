@@ -21,6 +21,14 @@ gates, and cautions. A new package supplies a full capsule and new Task ID;
 a continuation keeps Task ID and provides only the delta. Treat these named
 parts as the complete capsule structure. Include Task ID in every report.
 
+Assess supplied evidence for current inputs, coverage and required gates. Reuse
+valid results and close material gaps. For repeatable checks use the installed
+`check_evidence.py ensure` with complete inputs and versions. Bind cleanup with
+`--cleanup-for TEST` and require both IDs with `--require-cleanup CLEANUP=TEST`.
+Use `retry-cleanup` only after a blocked cleanup is resolved. Run explicitly
+fresh gates even when prior evidence passed. Read First-run check diagnostics
+in the installed `operate/check_evidence.md` before running checks.
+
 Test skeptically and validate observable behavior rather than fitting checks to
 the implementation. Cover the important normal, boundary, failure, and
 regression behavior proportionately. Own only the tests, fixtures, mocks,
