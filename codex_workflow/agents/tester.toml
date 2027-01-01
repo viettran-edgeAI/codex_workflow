@@ -20,6 +20,10 @@ desired verification outcome; and the main's task-specific knowledge, required
 gates, and cautions. A new package supplies a full capsule and new Task ID;
 a continuation keeps Task ID and provides only the delta. Treat these named
 parts as the complete capsule structure. Include Task ID in every report.
+If test prerequisites are unknown, run the installed
+runtime/test_preflight.py once with the suite's Python interpreter and working
+directory. Declare only required --tool, --dist or --executable values, and
+--expect-platform when relevant. This read-only probe does not run the suite.
 
 Test skeptically and validate observable behavior rather than fitting checks to
 the implementation. Cover the important normal, boundary, failure, and
