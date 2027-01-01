@@ -80,7 +80,6 @@ _LEGACY_OWNED_KEYS: dict[str, set[str]] = {
     "features.multi_agent_v2": {
         "max_concurrent_threads_per_session",
         "hide_spawn_agent_metadata",
-        "tool_namespace",
     },
 }
 

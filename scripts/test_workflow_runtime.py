@@ -586,6 +586,22 @@ class PlatformSettingsTests(unittest.TestCase):
                     removed = remove_workflow_owned_settings(patched)
                     self.assertEqual(tomllib.loads(removed)["agents"], {key: capacity})
 
+    def test_user_spawn_options_survive_patching_and_removal(self) -> None:
+        original = (
+            "[features.multi_agent_v2]\n"
+            'tool_namespace = "agents"\n'
+            "expose_spawn_agent_service_tier = true\n"
+        )
+        patched = patch_codex_settings(original)
+        self.assertEqual(patch_codex_settings(patched), patched)
+        for rendered in (patched, remove_workflow_owned_settings(patched)):
+            settings = tomllib.loads(rendered)["features"]["multi_agent_v2"]
+            self.assertEqual(settings["tool_namespace"], "agents")
+            self.assertIs(settings["expose_spawn_agent_service_tier"], True)
+        defaults = tomllib.loads(patch_codex_settings(""))["features"]["multi_agent_v2"]
+        self.assertNotIn("tool_namespace", defaults)
+        self.assertNotIn("expose_spawn_agent_service_tier", defaults)
+
     def test_toml_patch_replaces_owned_v2_gate(self) -> None:
         rendered = patch_codex_settings(
             "[features.multi_agent_v2]\nenabled = false\n"

@@ -33,6 +33,32 @@ The initial bootstrap will include creating the project documentation framework 
 - Heavy route: Delegate bounded production and verification to Executors and Testers, with Explorer for context, Investigator for solution research, and Archivist for documentation. The main agent owns orchestration, synthesis, and decisions.
 - Medium route: Use Explorer, Investigator, and Archivist for read-only discovery, solution research, and documentation while the main agent handles implementation and verification. Choose this route when you want workflow-mode context support without delegating production work, like front-end design, visualization, or 3D works, but it will burn tokens faster than Heavy route.
 
+### Optional Fast tier for Luna workers
+
+By default the workflow leaves service tiers to the host. To opt in, add this
+instruction to your user-level `~/.codex/AGENTS.md`
+
+```text
+Use Fast for newly created Codex Workflow Luna workers when the active native
+OpenAI model catalog and spawn_agent schema both support priority.
+```
+
+On hosts that support it, you may also need to enable the tool field in your
+own `~/.codex/config.toml` under `[features.multi_agent_v2]`.
+
+```toml
+expose_spawn_agent_service_tier = true
+```
+
+Some hosts may require `tool_namespace = "agents"` in the same table. Use it
+only if your host supports and needs it. Start a new session after changing
+host configuration. The workflow preserves these explicit settings and does
+not enable them for you. It requests `priority` only for an exact Luna model
+advertising that tier and when the tool exposes the field. Missing support
+leaves the tier unspecified. Existing workers, the director, and other model
+families keep their current behavior. Fast availability and charges depend on
+the plan and model, and may consume usage allowance faster.
+
 ### How to use
 - Normally, for simple work, general Q&A, you don't need to do anything. `light route` is the default route.
 - Medium and Heavy retain a fast path for standalone questions, searches,
