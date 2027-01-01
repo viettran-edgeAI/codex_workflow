@@ -192,6 +192,46 @@ class ReadyWorkTests(unittest.TestCase):
             self.assertEqual(len(run_ids), 1)
             self.assertEqual(handoff_stats(state)["count"], 0)
 
+    def test_started_run_is_not_reoffered_when_claim_disappears(self):
+        plan = self.tracked_plan()
+        plan["capacity"] = {"budget": 1, "charged": 0, "occupied": []}
+        start = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            first = track_ready(plan, state, now=start)["ready"][0]
+            plan["claims"] = [{"task": "first", "inputs": first["inputs"], "state": "claimed"}]
+            plan["handoff_events"] = [
+                {"type": "started", "run_id": first["run_id"], "native_start": True}
+            ]
+            track_ready(plan, state, now=start + timedelta(seconds=1))
+            del plan["handoff_events"]
+            for claim_state in ("claimed", "uncertain", "completed"):
+                with self.subTest(claim_state=claim_state):
+                    plan["claims"][0]["state"] = claim_state
+                    result = track_ready(plan, state, now=start + timedelta(seconds=2))
+                    self.assertEqual(result["deferred"][1]["reason"], claim_state)
+            plan["claims"] = []
+            result = track_ready(plan, state, now=start + timedelta(seconds=3))
+            self.assertEqual([item["task"] for item in result["ready"]], ["second"])
+            self.assertEqual(result["deferred"][1]["reason"], "started")
+            self.assertEqual(result["remaining_slots"], 0)
+            plan["milestones"][0]["version"] = "v2"
+            plan["signals"][0]["version"] = "v2"
+            plan["claims"] = [{"task": "first", "inputs": first["inputs"], "state": "claimed"}]
+            result = track_ready(plan, state, now=start + timedelta(seconds=4))
+            self.assertEqual(result["deferred"][1]["reason"], "claimed")
+            plan["claims"] = []
+            result = track_ready(plan, state, now=start + timedelta(seconds=4))
+            self.assertEqual(result["ready"][0]["task"], "first")
+            self.assertNotEqual(result["ready"][0]["run_id"], first["run_id"])
+            self.assertEqual(handoff_stats(state)["count"], 1)
+
+    def test_untracked_planning_remains_stateless(self):
+        plan = self.plan()
+        first = select_ready(plan)
+        self.assertEqual(select_ready(plan), first)
+        self.assertEqual(first["ready"][0]["task"], "first")
+
 
 if __name__ == "__main__":
     unittest.main()

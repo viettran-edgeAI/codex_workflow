@@ -95,6 +95,11 @@ of an otherwise available proposal, use a `deferred` event with its
 `run_id` and reason `approval` or `other`. A changed input or withdrawn
 milestone invalidates the pending run.
 
+An acknowledged start prevents the same tracked input from being proposed
+again even if a stale plan omits its claim. The `started` reason records the
+acknowledgement only. Reconcile ownership and completion separately. A new
+input version may be proposed after existing ownership is reconciled.
+
 `handoff-stats` reads aggregate counts and delays for acknowledged starts,
 including median, p90, maximum, and wait reasons. The default local file is
 `workflow-state/handoff-metrics.json` under the Codex home directory.

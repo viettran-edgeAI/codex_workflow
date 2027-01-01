@@ -563,6 +563,11 @@ def track_ready(plan: object, state_path: str | Path | None = None, *, now: date
                 terminal_reasons[detail["task"]] = (
                     "invalidated" if record["status"] == "invalidated" else "completed"
                 )
+            elif (record is not None and record["status"] == "started"
+                  and detail["reason"] in (None, "resource", "capacity")):
+                # An acknowledged start survives a stale plan that omits its claim.
+                # It does not establish whether the worker is still running.
+                terminal_reasons[detail["task"]] = "started"
         if terminal_reasons:
             result, details = _evaluate(plan, tracked=True, terminal_reasons=terminal_reasons)
             current_details = {
