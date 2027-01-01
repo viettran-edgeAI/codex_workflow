@@ -38,6 +38,11 @@ agents including the main (2026-10-21), leaving at most three worker turns.
 
 1. Keep a compact working queue of Task IDs, role, ownership, dependencies,
    worker identity, and state. Use retained context, not a new durable ledger.
+   When available, read `workflow.py task-status --project PATH` once before
+   preparing relevant briefs. Use `--git-only` when only checkout state is
+   needed. Share relevant snapshot fields and gaps, then refresh affected evidence
+   after changes or when a fresh gate is required. The snapshot does not establish
+   ownership or acceptance. See `operate/task_status.md`.
 2. Dispatch ready, independent tasks together up to available capacity. Wait
    for their reports using lifecycle events or an appropriate wait. Save each
    compact report and its evidence references before releasing the worker.
@@ -69,12 +74,6 @@ save its report and release its slot, then create an independent Tester.
 If repair is needed after closing the Executor, recreate the same role
 with its task capsule, current state, and failure evidence; do the same for a
 closed Tester on recheck. Worker identity retention must not block progress.
-
-When available, read `workflow.py task-status --project PATH` once before
-preparing relevant briefs. Use `--git-only` when only checkout state is
-needed. Share relevant snapshot fields and gaps, then refresh affected evidence
-after changes or when a fresh gate is required. The snapshot does not establish
-ownership or acceptance. See `operate/task_status.md`.
 
 ## Capacity Failure and Closure
 
